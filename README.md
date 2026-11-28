@@ -192,7 +192,7 @@ Match on the class or on `code`, never on `message`. The message is for people a
 | ------------------------- | ------ | -------------------------------- |
 | `BadRequestException`     | 400    | `bad_request`                    |
 | `AuthenticationException` | 401    | `unauthorized`                   |
-| `PlanException`           | 403    | `plan_expired`, `plan_limit`     |
+| `PlanException`           | 403    | `plan_expired`                   |
 | `NotFoundException`       | 404    | `not_found`                      |
 | `RateLimitException`      | 429    | `rate_limited`, `quota_exceeded` |
 | `ServerException`         | 5xx    | `internal`                       |
@@ -207,8 +207,8 @@ try {
 } on NotFoundException {
   print('No medicine has that ID');
 } on PlanException catch (e) {
-  if (e.code == 'plan_limit') {
-    print('Upgrade your plan to read this medicine');
+  if (e.code == 'plan_expired') {
+    print('Renew your plan to read medicines');
   }
 } on RateLimitException catch (e) {
   print('Try again in ${e.retryAfter} seconds');
@@ -229,13 +229,11 @@ Your plan sets how many requests each key may make in a minute (60 a minute on D
 
 Every route is a GET, so a retry is always safe.
 
-## Plan limits
+## Plans
 
-Some plans read only the first medicines, in the order of their permanent number. `meta()` returns `medicines`, the number your plan reads.
+Every plan reads every medicine: lists, search, lookups by ID, images and `updated_since` sync. Plans differ in requests a month, requests a minute per key, the number of API keys, and how many production apps the licence allows (Developer 1, Team up to 5, Agency unlimited, Custom as agreed in writing). The production-app limit is a licence term: the API does not enforce it.
 
-Lists and search leave out the medicines beyond your plan's number. A lookup by ID of such a medicine throws `PlanException` with `code` `plan_limit`.
-
-An account with no active plan gets `PlanException` with `code` `plan_expired` on every call.
+An account with no active plan gets `PlanException` with `code` `plan_expired` on every call. The API no longer sends `plan_limit`: the code is deprecated and stays in the spec for one release.
 
 ## Images
 
