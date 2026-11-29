@@ -64,9 +64,6 @@ class Medicine {
 
   String? get manufacturer => json['manufacturer'] as String?;
 
-  /// The page the record was read from.
-  String? get sourceUrl => json['source_url'] as String?;
-
   /// When any field of this record last changed. Sync uses it.
   DateTime get lastUpdated => DateTime.parse(json['last_updated'] as String);
 

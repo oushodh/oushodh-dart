@@ -39,7 +39,6 @@ Map<String, dynamic> medicine(String id) {
     'strength': '500 mg',
     'generic_name': 'Paracetamol',
     'manufacturer': null,
-    'source_url': null,
     'last_updated': '2026-11-09T15:27:34Z',
     'dgda_listed': true,
     'medicine_type': 'allopathic',
