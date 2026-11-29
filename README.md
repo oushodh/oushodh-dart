@@ -237,7 +237,7 @@ An account with no active plan gets `PlanException` with `code` `plan_expired` o
 
 ## Images
 
-`productImage` is the address of a medicine's picture, and `images` lists every picture. A picture that Oushodh keeps lives at `/v1/images/<sha256>.jpg`.
+`productImage` is the address of a medicine's picture, and `images` lists every picture. Every picture is one Oushodh keeps, at `/v1/images/<sha256>.<jpg|png|webp>`.
 
 ```dart
 const file = '50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c.jpg';
