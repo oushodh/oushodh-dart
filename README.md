@@ -24,7 +24,7 @@ The SDK needs Dart 3.11 or newer.
 
 ## Quick start
 
-Make a key on the Keys page of the member portal at <https://app.oushodh.dev>. A key starts with `oush_` and is shown once.
+Sign up at <https://app.oushodh.dev/sign-up> with your email or Google. A new account starts free: one key on a test app, 1,000 requests a month and 10 a minute. On the API keys page, add a test app, then make a key for it. A key starts with `oush_` and is shown once. A production app needs a plan; plans start at $5 a month (<https://oushodh.dev/pricing>).
 
 ```dart
 import 'package:oushodh/oushodh.dart';
@@ -221,6 +221,8 @@ The SDK never puts your key in an error message or a URL.
 
 Your plan sets how many requests each key may make in a minute (60 a minute on Developer). It also sets how many your account may make in a month.
 
+An account with no plan is on the free tier: test apps only, one key, 10 requests a minute and 1,000 a month for the whole account. On a plan, a test app's keys run at 10 a minute and share 5,000 requests a month.
+
 - Over the minute's limit, the API answers `429 rate_limited`. The `Retry-After` header says how many seconds to wait. The SDK waits that long and tries again.
 - When the month's requests are used up, the API answers `429 quota_exceeded` until the next month. Its `Retry-After` counts the seconds to the next month, so the SDK never waits for it. It throws at once, and `RateLimitException.retryAfter` holds those seconds.
 - After a `5xx` or a network error, the SDK waits a short, growing time with jitter and tries again.
@@ -235,7 +237,7 @@ Some plans read only the first medicines, in the order of their permanent number
 
 Lists and search leave out the medicines beyond your plan's number. A lookup by ID of such a medicine throws `PlanException` with `code` `plan_limit`.
 
-An account with no active plan gets `PlanException` with `code` `plan_expired` on every call.
+`PlanException` with `code` `plan_expired` means the account's plan has ended, or a production app's key has no plan: the free tier runs test apps only.
 
 ## Images
 
