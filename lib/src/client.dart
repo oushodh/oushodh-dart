@@ -6,6 +6,9 @@ import 'package:http/http.dart' as http;
 import 'env.dart' if (dart.library.io) 'env_io.dart';
 import 'errors/oushodh_exception.dart';
 import 'http/transport.dart';
+import 'models/lookup_result.dart';
+import 'models/manufacturer.dart';
+import 'models/manufacturer_page.dart';
 import 'models/medicine.dart';
 import 'models/medicine_detail.dart';
 import 'models/meta.dart';
@@ -62,23 +65,52 @@ class Oushodh {
   /// value from the page before. [updatedSince] keeps only medicines changed
   /// at or after that time, oldest change first. [q] keeps only medicines
   /// whose brand, generic or manufacturer starts with these words, or whose ID matches.
-  Future<Page> listMedicines({int? limit, String? cursor, DateTime? updatedSince, String? q}) async {
+  /// [generic] keeps only medicines with that generic name, [form] only that
+  /// dosage form, and [manufacturer] only those of the manufacturer with that ID.
+  Future<Page> listMedicines({
+    int? limit,
+    String? cursor,
+    DateTime? updatedSince,
+    String? q,
+    String? generic,
+    String? form,
+    int? manufacturer,
+  }) async {
     final query = {
       'limit': ?limit?.toString(),
       'cursor': ?cursor,
       'updated_since': ?(updatedSince == null ? null : _formatTime(updatedSince)),
       'q': ?q,
+      'generic': ?generic,
+      'form': ?form,
+      'manufacturer': ?manufacturer?.toString(),
     };
 
     return Page(await _json('/v1/medicines', query));
   }
 
   /// Every medicine, page after page, following `next` to the end.
-  Stream<Medicine> medicines({int? limit, String? cursor, DateTime? updatedSince, String? q}) async* {
+  Stream<Medicine> medicines({
+    int? limit,
+    String? cursor,
+    DateTime? updatedSince,
+    String? q,
+    String? generic,
+    String? form,
+    int? manufacturer,
+  }) async* {
     var next = cursor;
 
     while (true) {
-      final page = await listMedicines(limit: limit, cursor: next, updatedSince: updatedSince, q: q);
+      final page = await listMedicines(
+        limit: limit,
+        cursor: next,
+        updatedSince: updatedSince,
+        q: q,
+        generic: generic,
+        form: form,
+        manufacturer: manufacturer,
+      );
 
       for (final medicine in page.items) {
         yield medicine;
@@ -100,6 +132,58 @@ class Oushodh {
   /// One medicine by its ID in any profile, an old ID, or its UUID.
   Future<MedicineDetail> getMedicine(String ref) async {
     return MedicineDetail(await _json('/v1/medicines/${Uri.encodeComponent(ref)}', {}));
+  }
+
+  /// Up to 100 medicines by ID in one call, as [LookupResult.items] in the order of [refs].
+  ///
+  /// A ref is an ID in any profile, an old ID or a UUID. A ref that names no
+  /// medicine comes back with a null `medicine` and an `error`, not as an
+  /// exception. Each ref counts as one request against the minute and the
+  /// month, so a batch fits in what is left or is refused whole. The answer
+  /// leaves out the monograph: use [getMedicine] for that.
+  Future<LookupResult> lookupMedicines(List<String> refs) async {
+    final response = await _transport.postJson(Uri.parse('$baseUrl/v1/medicines/lookup'), {'refs': refs});
+
+    return LookupResult(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
+  }
+
+  /// One page of manufacturers that make at least one medicine, in ID order.
+  ///
+  /// [limit] is 1 to 500 (the API's default is 100). [cursor] is the `next`
+  /// value from the page before. [updatedSince] keeps only manufacturers
+  /// changed at or after that time, oldest change first.
+  Future<ManufacturerPage> listManufacturers({int? limit, String? cursor, DateTime? updatedSince}) async {
+    final query = {
+      'limit': ?limit?.toString(),
+      'cursor': ?cursor,
+      'updated_since': ?(updatedSince == null ? null : _formatTime(updatedSince)),
+    };
+
+    return ManufacturerPage(await _json('/v1/manufacturers', query));
+  }
+
+  /// Every manufacturer, page after page, following `next` to the end.
+  Stream<Manufacturer> manufacturers({int? limit, String? cursor, DateTime? updatedSince}) async* {
+    var next = cursor;
+
+    while (true) {
+      final page = await listManufacturers(limit: limit, cursor: next, updatedSince: updatedSince);
+
+      for (final manufacturer in page.items) {
+        yield manufacturer;
+      }
+
+      if (page.next == null) {
+        return;
+      }
+
+      next = page.next;
+    }
+  }
+
+  /// One manufacturer by its ID, such as a medicine's `manufacturerId`.
+  Future<Manufacturer> getManufacturer(int id) async {
+    return Manufacturer(await _json('/v1/manufacturers/$id', {}));
   }
 
   /// The address of a picture, from its file name. It needs no key.

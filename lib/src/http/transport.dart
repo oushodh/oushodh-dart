@@ -12,7 +12,7 @@ import '../errors/timeout_exception.dart';
 import '../version.dart';
 import 'exception_for.dart';
 
-/// Sends GET requests with the key, the timeout and the retries.
+/// Sends requests with the key, the timeout and the retries.
 class Transport {
   Transport({required this.apiKey, required this.timeout, required this.maxRetries, required this.httpClient});
 
@@ -22,10 +22,15 @@ class Transport {
   final http.Client httpClient;
   final _random = Random();
 
-  Future<http.Response> get(Uri uri, {required bool auth}) async {
+  Future<http.Response> get(Uri uri, {required bool auth}) => _retrying(uri, auth: auth);
+
+  /// POSTs [body] as JSON. Retries like [get]: the only POST the API has is a read.
+  Future<http.Response> postJson(Uri uri, Object body) => _retrying(uri, auth: true, body: jsonEncode(body));
+
+  Future<http.Response> _retrying(Uri uri, {required bool auth, String? body}) async {
     for (var attempt = 0; ; attempt++) {
       try {
-        return await _send(uri, auth: auth);
+        return await _send(uri, auth: auth, body: body);
       } on OushodhException catch (error) {
         final delay = _retryDelay(error, attempt);
 
@@ -38,13 +43,21 @@ class Transport {
     }
   }
 
-  Future<http.Response> _send(Uri uri, {required bool auth}) async {
-    final headers = {'User-Agent': 'oushodh-dart/$version', if (auth) 'Authorization': 'Bearer $apiKey'};
+  Future<http.Response> _send(Uri uri, {required bool auth, String? body}) async {
+    final headers = {
+      'User-Agent': 'oushodh-dart/$version',
+      if (auth) 'Authorization': 'Bearer $apiKey',
+      if (body != null) 'Content-Type': 'application/json',
+    };
     final http.Response response;
 
     try {
       // shortcut: a timed-out request is abandoned, not aborted; use http's AbortableRequest if that ever matters.
-      response = await httpClient.get(uri, headers: headers).timeout(timeout);
+      final request = body == null
+          ? httpClient.get(uri, headers: headers)
+          : httpClient.post(uri, headers: headers, body: body);
+
+      response = await request.timeout(timeout);
     } on TimeoutException {
       throw OushodhTimeoutException('The request timed out after ${timeout.inMilliseconds} ms');
     } on http.ClientException {
@@ -55,15 +68,15 @@ class Transport {
       return response;
     }
 
-    Object? body;
+    Object? errorBody;
 
     try {
-      body = jsonDecode(utf8.decode(response.bodyBytes));
+      errorBody = jsonDecode(utf8.decode(response.bodyBytes));
     } on FormatException {
-      body = null;
+      errorBody = null;
     }
 
-    throw exceptionFor(response.statusCode, body, int.tryParse(response.headers['retry-after'] ?? ''));
+    throw exceptionFor(response.statusCode, errorBody, int.tryParse(response.headers['retry-after'] ?? ''));
   }
 
   Duration? _retryDelay(OushodhException error, int attempt) {
