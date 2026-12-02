@@ -181,7 +181,7 @@ class Oushodh {
     }
   }
 
-  /// One manufacturer by its ID, such as a medicine's `manufacturerId`.
+  /// One manufacturer by its ID, such as a medicine's `manufacturer?.id`.
   Future<Manufacturer> getManufacturer(int id) async {
     return Manufacturer(await _json('/v1/manufacturers/$id', {}));
   }

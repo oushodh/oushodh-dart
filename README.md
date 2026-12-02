@@ -168,7 +168,7 @@ await for (final maker in oushodh.manufacturers()) {
 
 ### `getManufacturer()`
 
-One manufacturer by its ID, such as a medicine's `manufacturerId`. An ID that names none throws `NotFoundException`.
+One manufacturer by its ID, such as `medicine.manufacturer?.id`. An ID that names none throws `NotFoundException`.
 
 ```dart
 final maker = await oushodh.getManufacturer(7);
