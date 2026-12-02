@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 (2 Dec, 2026)
+
+- Added `Medicine.manufacturerId`, the ID for `getManufacturer()`.
+- `listMedicines()` and `medicines()` take `generic`, `form` and `manufacturer` filters. Each is sent only when set.
+- Added `lookupMedicines(refs)`: up to 100 medicines by ID in one call, with a `LookupResult` of `LookupItem`s in the order sent. Each ref counts as one request.
+- Added `listManufacturers()`, `manufacturers()` (a `Stream` that pages to the end) and `getManufacturer(id)`, with the models `Manufacturer`, `ManufacturerName`, `ManufacturerAbout` and `ManufacturerPage`.
+- The API no longer has the error code `plan_limit`. A 403 still throws `PlanException`, and any code the SDK does not know is still passed through in `code`.
+
 ## 0.2.0 (29 Nov, 2026)
 
 - Removed `Medicine.sourceUrl`. The API no longer sends `source_url`, the page a record was read from.

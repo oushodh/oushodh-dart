@@ -64,6 +64,10 @@ class Medicine {
 
   String? get manufacturer => json['manufacturer'] as String?;
 
+  /// The manufacturer's ID for [Oushodh.getManufacturer]: the company under its
+  /// DGDA register name, also when [manufacturer] is a division or another spelling.
+  int? get manufacturerId => json['manufacturer_id'] as int?;
+
   /// When any field of this record last changed. Sync uses it.
   DateTime get lastUpdated => DateTime.parse(json['last_updated'] as String);
 

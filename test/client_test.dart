@@ -38,11 +38,37 @@ Map<String, dynamic> medicine(String id) {
     'dosage_form': 'Tablet',
     'strength': '500 mg',
     'generic_name': 'Paracetamol',
-    'manufacturer': null,
+    'manufacturer': 'Beximco Pharmaceuticals PLC.',
+    'manufacturer_id': 7,
     'last_updated': '2026-11-09T15:27:34Z',
     'dgda_listed': true,
     'medicine_type': 'allopathic',
     'new_field': 'kept',
+  };
+}
+
+Map<String, dynamic> manufacturer(int id) {
+  return {
+    'id': id,
+    'name': 'Beximco Pharmaceuticals PLC.',
+    'names': [
+      {'name': 'Beximco Pharma', 'role': 'division'},
+    ],
+    'dgda_listed': true,
+    'address': null,
+    'licence': 'L-1',
+    'licence_bio': null,
+    'licence_non_bio': 'N-1',
+    'licence_valid_until': '2027-01-01',
+    'dgda_status': 'Active',
+    'medicine_type': 'allopathic',
+    'website': 'https://www.example.com',
+    'about': {
+      'paragraphs': ['A maker.'],
+      'reviewed': false,
+    },
+    'medicines': 120,
+    'updated_at': '2026-11-09T15:27:34Z',
   };
 }
 
@@ -129,6 +155,151 @@ void main() {
       expect(napa.dgdaListed, isTrue);
       expect(napa.medicineType, 'allopathic');
       expect(napa.json['new_field'], 'kept');
+    });
+
+    test('listMedicines sends generic, form and manufacturer only when set', () async {
+      final (oushodh, requests) = client((_) async => json({'items': <Object>[], 'next': null, 'total': 0}));
+
+      await oushodh.listMedicines();
+      await oushodh.listMedicines(generic: 'Paracetamol', form: 'Tablet', manufacturer: 7);
+
+      expect(requests[0].url.queryParameters, isEmpty);
+      expect(requests[1].url.queryParameters, {'generic': 'Paracetamol', 'form': 'Tablet', 'manufacturer': '7'});
+    });
+
+    test('medicines passes the filters on every page', () async {
+      final (oushodh, requests) = client(
+        (r) async =>
+            json({'items': <Object>[], 'next': r.url.queryParameters.containsKey('cursor') ? null : 'c2', 'total': 0}),
+      );
+
+      await oushodh.medicines(manufacturer: 7, form: 'Tablet').toList();
+
+      expect(requests, hasLength(2));
+      expect(requests.every((r) => r.url.queryParameters['manufacturer'] == '7'), isTrue);
+      expect(requests.every((r) => r.url.queryParameters['form'] == 'Tablet'), isTrue);
+    });
+
+    test('manufacturerId is read', () async {
+      expect(Medicine(medicine('MED-000001')).manufacturerId, 7);
+      expect(Medicine({...medicine('MED-000001'), 'manufacturer_id': null}).manufacturerId, isNull);
+    });
+
+    test('lookupMedicines posts the refs as JSON and reads found and missing items', () async {
+      final (oushodh, requests) = client(
+        (_) async => json({
+          'items': [
+            {'ref': 'MED-000001', 'medicine': medicine('MED-000001')},
+            {
+              'ref': 'MED-999999',
+              'medicine': null,
+              'error': {'code': 'not_found', 'message': 'No medicine has this ID.'},
+            },
+          ],
+        }),
+      );
+      final result = await oushodh.lookupMedicines(['MED-000001', 'MED-999999']);
+
+      expect(requests.single.method, 'POST');
+      expect(requests.single.url.path, '/v1/medicines/lookup');
+      expect(requests.single.headers['Content-Type'], startsWith('application/json'));
+      expect(requests.single.headers['Authorization'], 'Bearer $key');
+      expect(jsonDecode(requests.single.body), {
+        'refs': ['MED-000001', 'MED-999999'],
+      });
+      expect(result.items.map((i) => i.ref), ['MED-000001', 'MED-999999']);
+      expect(result.items[0].medicine?.productName, 'Napa 500 mg Tablet');
+      expect(result.items[0].errorCode, isNull);
+      expect(result.items[1].medicine, isNull);
+      expect(result.items[1].errorCode, 'not_found');
+      expect(result.items[1].errorMessage, 'No medicine has this ID.');
+    });
+
+    test('lookupMedicines retries a 5xx and throws BadRequestException on 400', () async {
+      var calls = 0;
+      final (oushodh, requests) = client((_) async {
+        calls++;
+
+        return calls == 1 ? error(500, 'internal') : json({'items': <Object>[]});
+      });
+
+      expect((await oushodh.lookupMedicines(['a'])).items, isEmpty);
+      expect(requests, hasLength(2));
+
+      final (bad, _) = client((_) async => error(400, 'bad_request'));
+
+      await expectLater(bad.lookupMedicines([]), throwsA(isA<BadRequestException>()));
+    });
+
+    test('listManufacturers sends its parameters and reads the page', () async {
+      final (oushodh, requests) = client(
+        (_) async => json({
+          'items': [manufacturer(7)],
+          'next': 'n',
+          'total': 1,
+        }),
+      );
+      final page = await oushodh.listManufacturers(
+        limit: 50,
+        cursor: 'xyz',
+        updatedSince: DateTime.utc(2026, 11, 8, 9, 30),
+      );
+
+      expect(requests.single.url.path, '/v1/manufacturers');
+      expect(requests.single.url.queryParameters, {
+        'limit': '50',
+        'cursor': 'xyz',
+        'updated_since': '2026-11-08T09:30:00Z',
+      });
+      expect(page.total, 1);
+      expect(page.next, 'n');
+      expect(page.items.single.name, 'Beximco Pharmaceuticals PLC.');
+    });
+
+    test('manufacturers pages to the end', () async {
+      final (oushodh, requests) = client(
+        (r) async => json({
+          'items': [manufacturer(r.url.queryParameters.containsKey('cursor') ? 8 : 7)],
+          'next': r.url.queryParameters.containsKey('cursor') ? null : 'c2',
+          'total': 2,
+        }),
+      );
+
+      expect((await oushodh.manufacturers().toList()).map((m) => m.id), [7, 8]);
+      expect(requests, hasLength(2));
+    });
+
+    test('getManufacturer reads every field', () async {
+      final (oushodh, requests) = client((_) async => json(manufacturer(7)));
+      final maker = await oushodh.getManufacturer(7);
+
+      expect(requests.single.url.path, '/v1/manufacturers/7');
+      expect(maker.id, 7);
+      expect(maker.names.single.name, 'Beximco Pharma');
+      expect(maker.names.single.role, 'division');
+      expect(maker.dgdaListed, isTrue);
+      expect(maker.address, isNull);
+      expect(maker.licence, 'L-1');
+      expect(maker.licenceBio, isNull);
+      expect(maker.licenceNonBio, 'N-1');
+      expect(maker.licenceValidUntil, '2027-01-01');
+      expect(maker.dgdaStatus, 'Active');
+      expect(maker.medicineType, 'allopathic');
+      expect(maker.website, 'https://www.example.com');
+      expect(maker.about?.paragraphs, ['A maker.']);
+      expect(maker.about?.reviewed, isFalse);
+      expect(maker.medicines, 120);
+      expect(maker.updatedAt, DateTime.utc(2026, 11, 9, 15, 27, 34));
+    });
+
+    test('getManufacturer reads a null about and 404 throws NotFoundException', () async {
+      final (oushodh, _) = client((_) async => json({...manufacturer(7), 'about': null}));
+
+      expect((await oushodh.getManufacturer(7)).about, isNull);
+
+      final (missing, _) = client((_) async => error(404, 'not_found'));
+
+      await expectLater(missing.getManufacturer(1), throwsA(isA<NotFoundException>()));
     });
 
     test('updatedSince is sent in UTC', () async {
@@ -254,7 +425,7 @@ void main() {
     final families = {
       400: ('bad_request', isA<BadRequestException>()),
       401: ('unauthorized', isA<AuthenticationException>()),
-      403: ('plan_limit', isA<PlanException>()),
+      403: ('plan_expired', isA<PlanException>()),
       404: ('not_found', isA<NotFoundException>()),
       429: ('quota_exceeded', isA<RateLimitException>()),
       500: ('internal', isA<ServerException>()),

@@ -1,6 +1,6 @@
 import 'oushodh_exception.dart';
 
-/// 403 `plan_expired`. The API no longer sends the deprecated `plan_limit`.
+/// 403 `plan_expired`.
 class PlanException extends OushodhException {
   PlanException(super.message, {super.status, super.code});
 }

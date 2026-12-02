@@ -90,6 +90,11 @@ print('${page.total} ${page.items.length} ${page.next}');
 | `cursor`       | The `next` value from the page before.                                                             |
 | `updatedSince` | A `DateTime`. Keeps only medicines changed at or after it, oldest change first.                    |
 | `q`            | Keeps medicines whose brand, generic or manufacturer starts with these words, or whose ID matches. |
+| `generic`      | Keeps only medicines with this generic name.                                                       |
+| `form`         | Keeps only medicines in this dosage form, such as `Tablet`.                                        |
+| `manufacturer` | An `int`: a manufacturer ID. Keeps only that manufacturer's medicines.                             |
+
+Each filter is sent only when you set it.
 
 ### `medicines()`
 
@@ -120,6 +125,58 @@ final napa = await oushodh.getMedicine('MED-012933');
 
 print('${napa.id} ${napa.genericName} ${napa.monograph?.indications}');
 ```
+
+### `lookupMedicines()`
+
+Up to 100 medicines by ID in one call. Refs are IDs in any profile, old IDs or UUIDs. It returns a `LookupResult` whose `items` keep the order of the refs. A ref that names no medicine is not an exception: its item has a null `medicine` and an `errorCode`, `not_found` or `ambiguous` (a display ID in more than one profile: send the UUID). The medicines have no monograph; use `getMedicine()` for that.
+
+```dart
+final result = await oushodh.lookupMedicines(['MED-012933', '01a1ba6f-f4d6-7143-ac84-9376f520eef8', 'MED-999999']);
+
+for (final item in result.items) {
+  print('${item.ref} ${item.medicine?.productName ?? item.errorCode}');
+}
+```
+
+Each ref counts as one request against the minute and the month, so a batch fits in what is left or is refused whole. A test app's key takes at most as many refs as its requests a minute. An empty list or more than 100 refs throws `BadRequestException`.
+
+### `listManufacturers()`
+
+One page of manufacturers that make at least one medicine, in ID order. It returns a `ManufacturerPage` with `items`, `next` and `total`.
+
+```dart
+final page = await oushodh.listManufacturers(limit: 100);
+
+print('${page.total} ${page.items.firstOrNull?.name}');
+```
+
+| Argument       | What it does                                                                    |
+| -------------- | ------------------------------------------------------------------------------- |
+| `limit`        | 1 to 500. The API's default is 100.                                             |
+| `cursor`       | The `next` value from the page before.                                          |
+| `updatedSince` | A `DateTime`. Keeps only manufacturers changed at or after it, oldest change first. |
+
+### `manufacturers()`
+
+Every manufacturer, page after page, as a `Stream<Manufacturer>`. It takes the same arguments as `listManufacturers()`.
+
+```dart
+await for (final maker in oushodh.manufacturers()) {
+  print('${maker.name} ${maker.medicines}');
+}
+```
+
+### `getManufacturer()`
+
+One manufacturer by its ID, such as a medicine's `manufacturerId`. An ID that names none throws `NotFoundException`.
+
+```dart
+final maker = await oushodh.getManufacturer(7);
+
+print('${maker.name} ${maker.names.length} ${maker.about?.paragraphs.firstOrNull}');
+```
+
+`about.reviewed` is `false` while no person has checked the profile.
 
 ### `imageUrl()` and `getImage()`
 
@@ -154,7 +211,7 @@ do {
 } while (cursor != null);
 ```
 
-`medicines()` does this for you and follows `next` to the end.
+`medicines()` does this for you and follows `next` to the end. `listManufacturers()` and `manufacturers()` page the same way.
 
 ## Sync
 
@@ -229,13 +286,13 @@ An account with no plan is on the free tier: test apps only, one key, 10 request
 - It never retries a `400`, `401`, `403` or `404`: the same request gets the same answer.
 - It retries at most `maxRetries` times. Set `maxRetries: 0` to turn retries off.
 
-Every route is a GET, so a retry is always safe.
+Every route reads data (`lookupMedicines()` is a POST, but only a read), so a retry is always safe.
 
 ## Plans
 
 Every plan reads every medicine: lists, search, lookups by ID, images and `updated_since` sync. Plans differ in requests a month, requests a minute per key, the number of API keys, and how many production apps the licence allows (Developer 1, Team up to 5, Agency unlimited, Custom as agreed in writing). The production-app limit is a licence term: the API does not enforce it.
 
-`PlanException` with `code` `plan_expired` means the account's plan has ended, or a production app's key has no plan: the free tier runs test apps only. The API no longer sends `plan_limit`: the code is deprecated and stays in the spec for one release.
+`PlanException` with `code` `plan_expired` means the account's plan has ended, or a production app's key has no plan: the free tier runs test apps only.
 
 ## Images
 
