@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 (2 Dec, 2026)
+
+- Breaking: `Medicine.manufacturer` is now the `Manufacturer` object, or `null` when a medicine has none, not a `String`. Read `medicine.manufacturer?.name`.
+- Breaking: removed `Medicine.manufacturerId`. Read `medicine.manufacturer?.id`.
+
 ## 0.3.0 (2 Dec, 2026)
 
 - Added `Medicine.manufacturerId`, the ID for `getManufacturer()`.

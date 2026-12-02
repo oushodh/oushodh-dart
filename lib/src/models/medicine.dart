@@ -1,4 +1,5 @@
 import 'json.dart';
+import 'manufacturer.dart';
 import 'prices.dart';
 import 'unit_price.dart';
 
@@ -62,11 +63,11 @@ class Medicine {
 
   String? get genericName => json['generic_name'] as String?;
 
-  String? get manufacturer => json['manufacturer'] as String?;
-
-  /// The manufacturer's ID for [Oushodh.getManufacturer]: the company under its
-  /// DGDA register name, also when [manufacturer] is a division or another spelling.
-  int? get manufacturerId => json['manufacturer_id'] as int?;
+  /// The manufacturer under its DGDA register name, or `null` when the medicine has none.
+  Manufacturer? get manufacturer {
+    final value = json['manufacturer'] as Map<String, dynamic>?;
+    return value == null ? null : Manufacturer(value);
+  }
 
   /// When any field of this record last changed. Sync uses it.
   DateTime get lastUpdated => DateTime.parse(json['last_updated'] as String);

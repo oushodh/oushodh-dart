@@ -38,8 +38,7 @@ Map<String, dynamic> medicine(String id) {
     'dosage_form': 'Tablet',
     'strength': '500 mg',
     'generic_name': 'Paracetamol',
-    'manufacturer': 'Beximco Pharmaceuticals PLC.',
-    'manufacturer_id': 7,
+    'manufacturer': manufacturer(7),
     'last_updated': '2026-11-09T15:27:34Z',
     'dgda_listed': true,
     'medicine_type': 'allopathic',
@@ -180,9 +179,13 @@ void main() {
       expect(requests.every((r) => r.url.queryParameters['form'] == 'Tablet'), isTrue);
     });
 
-    test('manufacturerId is read', () async {
-      expect(Medicine(medicine('MED-000001')).manufacturerId, 7);
-      expect(Medicine({...medicine('MED-000001'), 'manufacturer_id': null}).manufacturerId, isNull);
+    test('manufacturer is the manufacturer object, or null', () async {
+      final maker = Medicine(medicine('MED-000001')).manufacturer!;
+      expect(maker.id, 7);
+      expect(maker.name, 'Beximco Pharmaceuticals PLC.');
+      expect(maker.names.single.name, 'Beximco Pharma');
+      expect(maker.about?.paragraphs, ['A maker.']);
+      expect(Medicine({...medicine('MED-000001'), 'manufacturer': null}).manufacturer, isNull);
     });
 
     test('lookupMedicines posts the refs as JSON and reads found and missing items', () async {

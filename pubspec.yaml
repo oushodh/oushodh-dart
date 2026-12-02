@@ -1,6 +1,6 @@
 name: oushodh
 description: The official Dart SDK for the Oushodh API, medicine data for Bangladesh checked against the DGDA register. Works in Flutter and on servers.
-version: 0.3.0
+version: 0.4.0
 homepage: https://oushodh.dev/docs
 repository: https://github.com/oushodh/oushodh-dart
 issue_tracker: https://github.com/oushodh/oushodh-dart/issues
