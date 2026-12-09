@@ -193,6 +193,16 @@ Every value no source gives is `null`, never a blank, a zero or an estimate. Fie
 
 The API only gains fields in `/v1`. Every model keeps the JSON it came from in `json`, so a field the SDK does not know yet is still there: `medicine.json['new_field']`.
 
+## Search by barcode
+
+Use `searchByBarcode` for exact GTIN lookup. Pass the digits as a string to preserve leading zeroes. The API validates the check digit and returns reviewed package matches only. `limit` is 1 to 50 (default 20), `offset` defaults to 0, and `expand` may be `manufacturer`.
+
+```dart
+final result = await oushodh.searchByBarcode('036000291452', limit: 5, offset: 10, expand: 'manufacturer');
+```
+
+The result uses the same `items` and `total` shape as medicine search. A match identifies a product/package; it does not verify a particular pack's authenticity, batch, or expiry.
+
 ## Paging
 
 `listMedicines()` returns one page. Pass its `next` back as `cursor` to get the page after it. `next` is `null` on the last page.

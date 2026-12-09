@@ -336,6 +336,25 @@ void main() {
       expect(hits.items.single.brand, 'Napa');
     });
 
+    test('searchByBarcode sends the code and options', () async {
+      final (oushodh, requests) = client(
+        (_) async => json({
+          'items': [medicine('MED-000001')],
+          'total': 1,
+        }),
+      );
+      final result = await oushodh.searchByBarcode('036000291452', limit: 5, offset: 10, expand: 'manufacturer');
+
+      expect(requests.single.url.path, '/v1/medicines/barcode');
+      expect(requests.single.url.queryParameters, {
+        'code': '036000291452',
+        'limit': '5',
+        'offset': '10',
+        'expand': 'manufacturer',
+      });
+      expect(result.total, 1);
+    });
+
     test('getMedicine escapes the ref and reads the monograph', () async {
       final (oushodh, requests) = client(
         (_) async => json({
