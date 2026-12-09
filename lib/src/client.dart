@@ -129,6 +129,18 @@ class Oushodh {
     return SearchResult(await _json('/v1/medicines/search', {'q': q, 'limit': ?limit?.toString()}));
   }
 
+  /// Find exact GTIN matches. The API validates the check digit and returns reviewed package matches only.
+  Future<SearchResult> searchByBarcode(String code, {int? limit, int? offset, String? expand}) async {
+    return SearchResult(
+      await _json('/v1/medicines/barcode', {
+        'code': code,
+        'limit': ?limit?.toString(),
+        'offset': ?offset?.toString(),
+        'expand': ?expand,
+      }),
+    );
+  }
+
   /// One medicine by its ID in any profile, an old ID, or its UUID.
   Future<MedicineDetail> getMedicine(String ref) async {
     return MedicineDetail(await _json('/v1/medicines/${Uri.encodeComponent(ref)}', {}));
