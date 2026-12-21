@@ -20,6 +20,10 @@ class Medicine {
 
   String get brand => json['brand'] as String;
 
+  /// The brand to show people, such as `Priga` for the brand `Priga 25 Capsule`. The API never sends `null`: it is
+  /// [brand] when nothing changed. An answer that leaves it out, or sends `null`, reads as [brand].
+  String get displayBrand => (json['display_brand'] as String?) ?? brand;
+
   /// Reserved for a symptom category. `null` for every medicine today.
   String? get category => json['category'] as String?;
 

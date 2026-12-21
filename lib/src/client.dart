@@ -67,6 +67,8 @@ class Oushodh {
   /// whose brand, generic or manufacturer starts with these words, or whose ID matches.
   /// [generic] keeps only medicines with that generic name, [form] only that
   /// dosage form, and [manufacturer] only those of the manufacturer with that ID.
+  /// [type] keeps only medicines of that medicine system (`allopathic`, `homoeopathic`, `herbal`, `ayurvedic`
+  /// or `unani`). [dgdaListed] `true` keeps only medicines on the DGDA register, `false` only those not on it.
   Future<Page> listMedicines({
     int? limit,
     String? cursor,
@@ -75,6 +77,8 @@ class Oushodh {
     String? generic,
     String? form,
     int? manufacturer,
+    String? type,
+    bool? dgdaListed,
   }) async {
     final query = {
       'limit': ?limit?.toString(),
@@ -84,6 +88,8 @@ class Oushodh {
       'generic': ?generic,
       'form': ?form,
       'manufacturer': ?manufacturer?.toString(),
+      'type': ?type,
+      'dgda_listed': ?dgdaListed?.toString(),
     };
 
     return Page(await _json('/v1/medicines', query));
@@ -98,6 +104,8 @@ class Oushodh {
     String? generic,
     String? form,
     int? manufacturer,
+    String? type,
+    bool? dgdaListed,
   }) async* {
     var next = cursor;
 
@@ -110,6 +118,8 @@ class Oushodh {
         generic: generic,
         form: form,
         manufacturer: manufacturer,
+        type: type,
+        dgdaListed: dgdaListed,
       );
 
       for (final medicine in page.items) {
@@ -125,8 +135,31 @@ class Oushodh {
   }
 
   /// The best matches for a person typing a name, best match first. [limit] is 1 to 10; a bigger number returns 10.
-  Future<SearchResult> search(String q, {int? limit}) async {
-    return SearchResult(await _json('/v1/medicines/search', {'q': q, 'limit': ?limit?.toString()}));
+  ///
+  /// [offset] skips that many of the best matches, to show the next page. [form] keeps only medicines in that dosage
+  /// form, [manufacturer] only those of the manufacturer with that ID, and [type] only those of that medicine system
+  /// (`allopathic`, `homoeopathic`, `herbal`, `ayurvedic` or `unani`). [dgdaListed] `true` keeps only medicines on the
+  /// DGDA register, `false` only those not on it.
+  Future<SearchResult> search(
+    String q, {
+    int? limit,
+    int? offset,
+    String? form,
+    int? manufacturer,
+    String? type,
+    bool? dgdaListed,
+  }) async {
+    return SearchResult(
+      await _json('/v1/medicines/search', {
+        'q': q,
+        'limit': ?limit?.toString(),
+        'offset': ?offset?.toString(),
+        'form': ?form,
+        'manufacturer': ?manufacturer?.toString(),
+        'type': ?type,
+        'dgda_listed': ?dgdaListed?.toString(),
+      }),
+    );
   }
 
   /// Find exact GTIN matches. The API validates the check digit and returns reviewed package matches only.

@@ -93,6 +93,8 @@ print('${page.total} ${page.items.length} ${page.next}');
 | `generic`      | Keeps only medicines with this generic name.                                                       |
 | `form`         | Keeps only medicines in this dosage form, such as `Tablet`.                                        |
 | `manufacturer` | An `int`: a manufacturer ID. Keeps only that manufacturer's medicines.                             |
+| `type`         | `allopathic`, `homoeopathic`, `herbal`, `ayurvedic` or `unani`. Keeps only that medicine system.   |
+| `dgdaListed`   | A `bool`. `true` keeps medicines on the DGDA register, `false` those not on it.                    |
 
 Each filter is sent only when you set it.
 
@@ -108,13 +110,21 @@ await for (final medicine in oushodh.medicines(limit: 10)) {
 
 ### `search()`
 
-The best matches for a person typing a name, best match first. `limit` is 1 to 10, and a bigger number returns 10. Search has no cursor.
+The best matches for a person typing a name, best match first. `limit` is 1 to 10, and a bigger number returns 10. Search has no cursor: page on with `offset`.
 
 ```dart
 final hits = await oushodh.search('napa 500', limit: 10);
 
 print('${hits.total} ${hits.items.firstOrNull?.productName}');
 ```
+
+`search()` also takes `offset` and the filters `form`, `manufacturer`, `type` and `dgdaListed`. They mean the same as in `listMedicines()`. Each is sent only when you set it. Add `limit` to `offset` for the next page.
+
+```dart
+final next = await oushodh.search('napa', limit: 10, offset: 10, type: 'allopathic', dgdaListed: true);
+```
+
+`Medicine.displayBrand` is the brand to show people. It is `brand` when nothing needed a change.
 
 ### `getMedicine()`
 
