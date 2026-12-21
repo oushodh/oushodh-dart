@@ -61,7 +61,7 @@ class Oushodh {
 
   /// One page of medicines, in the order of their permanent number.
   ///
-  /// [limit] is 1 to 500 (the API's default is 100). [cursor] is the `next`
+  /// [limit] is 1 to 10 (the API's default is 10; a bigger number returns 10). [cursor] is the `next`
   /// value from the page before. [updatedSince] keeps only medicines changed
   /// at or after that time, oldest change first. [q] keeps only medicines
   /// whose brand, generic or manufacturer starts with these words, or whose ID matches.
@@ -124,12 +124,13 @@ class Oushodh {
     }
   }
 
-  /// The best matches for a person typing a name, best match first. [limit] is 1 to 50.
+  /// The best matches for a person typing a name, best match first. [limit] is 1 to 10; a bigger number returns 10.
   Future<SearchResult> search(String q, {int? limit}) async {
     return SearchResult(await _json('/v1/medicines/search', {'q': q, 'limit': ?limit?.toString()}));
   }
 
   /// Find exact GTIN matches. The API validates the check digit and returns reviewed package matches only.
+  /// [limit] is 1 to 10. [expand] needs a paid plan: a free key gets `403 plan_required`.
   Future<SearchResult> searchByBarcode(String code, {int? limit, int? offset, String? expand}) async {
     return SearchResult(
       await _json('/v1/medicines/barcode', {
@@ -146,7 +147,7 @@ class Oushodh {
     return MedicineDetail(await _json('/v1/medicines/${Uri.encodeComponent(ref)}', {}));
   }
 
-  /// Up to 100 medicines by ID in one call, as [LookupResult.items] in the order of [refs].
+  /// Up to 10 medicines by ID in one call, as [LookupResult.items] in the order of [refs].
   ///
   /// A ref is an ID in any profile, an old ID or a UUID. A ref that names no
   /// medicine comes back with a null `medicine` and an `error`, not as an
@@ -161,7 +162,7 @@ class Oushodh {
 
   /// One page of manufacturers that make at least one medicine, in ID order.
   ///
-  /// [limit] is 1 to 500 (the API's default is 100). [cursor] is the `next`
+  /// [limit] is 1 to 10 (the API's default is 10; a bigger number returns 10). [cursor] is the `next`
   /// value from the page before. [updatedSince] keeps only manufacturers
   /// changed at or after that time, oldest change first.
   Future<ManufacturerPage> listManufacturers({int? limit, String? cursor, DateTime? updatedSince}) async {

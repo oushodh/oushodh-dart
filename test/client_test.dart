@@ -124,7 +124,7 @@ void main() {
         }),
       );
       final page = await oushodh.listMedicines(
-        limit: 500,
+        limit: 10,
         cursor: 'xyz',
         updatedSince: DateTime.utc(2026, 11, 8, 9, 30, 0, 123),
         q: 'napa 500',
@@ -132,7 +132,7 @@ void main() {
 
       expect(requests.single.url.path, '/v1/medicines');
       expect(requests.single.url.queryParameters, {
-        'limit': '500',
+        'limit': '10',
         'cursor': 'xyz',
         'updated_since': '2026-11-08T09:30:00Z',
         'q': 'napa 500',
@@ -243,14 +243,14 @@ void main() {
         }),
       );
       final page = await oushodh.listManufacturers(
-        limit: 50,
+        limit: 10,
         cursor: 'xyz',
         updatedSince: DateTime.utc(2026, 11, 8, 9, 30),
       );
 
       expect(requests.single.url.path, '/v1/manufacturers');
       expect(requests.single.url.queryParameters, {
-        'limit': '50',
+        'limit': '10',
         'cursor': 'xyz',
         'updated_since': '2026-11-08T09:30:00Z',
       });
@@ -546,15 +546,17 @@ void main() {
       expect(watch.elapsed, greaterThanOrEqualTo(const Duration(milliseconds: 950)));
     });
 
-    test('429 quota_exceeded throws at once with retryAfter', () async {
-      final (oushodh, requests) = client((_) async => error(429, 'quota_exceeded', headers: {'retry-after': '86400'}));
+    for (final code in ['quota_exceeded', 'daily_page_limit', 'sweep_paused', 'daily_limit']) {
+      test('429 $code throws at once with retryAfter', () async {
+        final (oushodh, requests) = client((_) async => error(429, code, headers: {'retry-after': '86400'}));
 
-      await expectLater(
-        oushodh.meta(),
-        throwsA(isA<RateLimitException>().having((e) => e.retryAfter, 'retryAfter', 86400)),
-      );
-      expect(requests, hasLength(1));
-    });
+        await expectLater(
+          oushodh.meta(),
+          throwsA(isA<RateLimitException>().having((e) => e.retryAfter, 'retryAfter', 86400)),
+        );
+        expect(requests, hasLength(1));
+      });
+    }
 
     test('a 5xx is retried, then succeeds', () async {
       var calls = 0;
