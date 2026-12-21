@@ -85,7 +85,8 @@ class Transport {
     }
 
     if (error is RateLimitException) {
-      // quota_exceeded's Retry-After runs to the next month, so waiting is never right.
+      // quota_exceeded runs to the next month and the daily codes to the Dhaka midnight, so
+      // waiting is never right.
       if (error.code != 'rate_limited') {
         return null;
       }

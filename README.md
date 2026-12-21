@@ -24,13 +24,13 @@ The SDK needs Dart 3.11 or newer.
 
 ## Quick start
 
-Sign up at <https://app.oushodh.dev/sign-up> with your email or Google. A new account starts free: one key on a test app, 1,000 requests a month and 10 a minute. On the API keys page, add a test app, then make a key for it. A key starts with `oush_` and is shown once. A production app needs a plan; plans start at $5 a month (<https://oushodh.dev/pricing>).
+Sign up at <https://app.oushodh.dev/sign-up> with your email or Google. A new account starts free: one key on a test app, 300 requests a month and 10 a minute. On the API keys page, add a test app, then make a key for it. A key starts with `oush_` and is shown once. A production app needs a plan; plans start at $5 a month (<https://oushodh.dev/pricing>).
 
 ```dart
 import 'package:oushodh/oushodh.dart';
 
 Future<void> main() async {
-  final oushodh = Oushodh(apiKey: 'oush_...');
+  final oushodh = Oushodh(apiKey: 'YOUR_API_KEY');
 
   final napa = await oushodh.getMedicine('MED-012933');
 
@@ -54,7 +54,7 @@ With no `apiKey`, the client reads the `OUSHODH_API_KEY` environment variable. T
 
 ```dart
 final oushodh = Oushodh(
-  apiKey: 'oush_...',
+  apiKey: 'YOUR_API_KEY',
   timeout: const Duration(seconds: 10),
   maxRetries: 4,
 );
@@ -79,20 +79,22 @@ print('${meta.client} ${meta.idProfile} ${meta.medicines} ${meta.lastImport}');
 One page of medicines, in the order of their permanent number. It returns a `Page` with `items`, `next` and `total`.
 
 ```dart
-final page = await oushodh.listMedicines(limit: 100, q: 'napa');
+final page = await oushodh.listMedicines(limit: 10, q: 'napa');
 
 print('${page.total} ${page.items.length} ${page.next}');
 ```
 
 | Argument       | What it does                                                                                       |
 | -------------- | -------------------------------------------------------------------------------------------------- |
-| `limit`        | 1 to 500. The API's default is 100.                                                                |
+| `limit`        | 1 to 10. The API's default is 10. A bigger number returns 10.                                      |
 | `cursor`       | The `next` value from the page before.                                                             |
 | `updatedSince` | A `DateTime`. Keeps only medicines changed at or after it, oldest change first.                    |
 | `q`            | Keeps medicines whose brand, generic or manufacturer starts with these words, or whose ID matches. |
 | `generic`      | Keeps only medicines with this generic name.                                                       |
 | `form`         | Keeps only medicines in this dosage form, such as `Tablet`.                                        |
 | `manufacturer` | An `int`: a manufacturer ID. Keeps only that manufacturer's medicines.                             |
+| `type`         | `allopathic`, `homoeopathic`, `herbal`, `ayurvedic` or `unani`. Keeps only that medicine system.   |
+| `dgdaListed`   | A `bool`. `true` keeps medicines on the DGDA register, `false` those not on it.                    |
 
 Each filter is sent only when you set it.
 
@@ -101,20 +103,28 @@ Each filter is sent only when you set it.
 Every medicine, page after page, as a `Stream<Medicine>`. It takes the same arguments as `listMedicines()`. See [Paging](#paging).
 
 ```dart
-await for (final medicine in oushodh.medicines(limit: 500)) {
+await for (final medicine in oushodh.medicines(limit: 10)) {
   print(medicine.productName);
 }
 ```
 
 ### `search()`
 
-The best matches for a person typing a name, best match first. `limit` is 1 to 50. Search has no cursor.
+The best matches for a person typing a name, best match first. `limit` is 1 to 10, and a bigger number returns 10. Search has no cursor: page on with `offset`.
 
 ```dart
 final hits = await oushodh.search('napa 500', limit: 10);
 
 print('${hits.total} ${hits.items.firstOrNull?.productName}');
 ```
+
+`search()` also takes `offset` and the filters `form`, `manufacturer`, `type` and `dgdaListed`. They mean the same as in `listMedicines()`. Each is sent only when you set it. Add `limit` to `offset` for the next page.
+
+```dart
+final next = await oushodh.search('napa', limit: 10, offset: 10, type: 'allopathic', dgdaListed: true);
+```
+
+`Medicine.displayBrand` is the brand to show people. It is `brand` when nothing needed a change.
 
 ### `getMedicine()`
 
@@ -128,7 +138,7 @@ print('${napa.id} ${napa.genericName} ${napa.monograph?.indications}');
 
 ### `lookupMedicines()`
 
-Up to 100 medicines by ID in one call. Refs are IDs in any profile, old IDs or UUIDs. It returns a `LookupResult` whose `items` keep the order of the refs. A ref that names no medicine is not an exception: its item has a null `medicine` and an `errorCode`, `not_found` or `ambiguous` (a display ID in more than one profile: send the UUID). The medicines have no monograph; use `getMedicine()` for that.
+Up to 10 medicines by ID in one call. Refs are IDs in any profile, old IDs or UUIDs. It returns a `LookupResult` whose `items` keep the order of the refs. A ref that names no medicine is not an exception: its item has a null `medicine` and an `errorCode`, `not_found` or `ambiguous` (a display ID in more than one profile: send the UUID). The medicines have no monograph; use `getMedicine()` for that.
 
 ```dart
 final result = await oushodh.lookupMedicines(['MED-012933', '01a1ba6f-f4d6-7143-ac84-9376f520eef8', 'MED-999999']);
@@ -138,21 +148,21 @@ for (final item in result.items) {
 }
 ```
 
-Each ref counts as one request against the minute and the month, so a batch fits in what is left or is refused whole. A test app's key takes at most as many refs as its requests a minute. An empty list or more than 100 refs throws `BadRequestException`.
+Each ref counts as one request against the minute and the month, so a batch fits in what is left or is refused whole. A test app's key takes at most as many refs as its requests a minute. An empty list or more than 10 refs throws `BadRequestException`.
 
 ### `listManufacturers()`
 
 One page of manufacturers that make at least one medicine, in ID order. It returns a `ManufacturerPage` with `items`, `next` and `total`.
 
 ```dart
-final page = await oushodh.listManufacturers(limit: 100);
+final page = await oushodh.listManufacturers(limit: 10);
 
 print('${page.total} ${page.items.firstOrNull?.name}');
 ```
 
 | Argument       | What it does                                                                    |
 | -------------- | ------------------------------------------------------------------------------- |
-| `limit`        | 1 to 500. The API's default is 100.                                             |
+| `limit`        | 1 to 10. The API's default is 10. A bigger number returns 10.                   |
 | `cursor`       | The `next` value from the page before.                                          |
 | `updatedSince` | A `DateTime`. Keeps only manufacturers changed at or after it, oldest change first. |
 
@@ -195,10 +205,10 @@ The API only gains fields in `/v1`. Every model keeps the JSON it came from in `
 
 ## Search by barcode
 
-Use `searchByBarcode` for exact GTIN lookup. Pass the digits as a string to preserve leading zeroes. The API validates the check digit and returns reviewed package matches only. `limit` is 1 to 50 (default 20), `offset` defaults to 0, and `expand` may be `manufacturer`.
+Use `searchByBarcode` for exact GTIN lookup. Pass the digits as a string to preserve leading zeroes. The API validates the check digit and returns reviewed package matches only. `limit` is 1 to 10 (default 10), `offset` defaults to 0, and `expand` may be `manufacturer`. `expand` needs a paid plan: a free key gets `403 plan_required`, so leave it out.
 
 ```dart
-final result = await oushodh.searchByBarcode('036000291452', limit: 5, offset: 10, expand: 'manufacturer');
+final result = await oushodh.searchByBarcode('036000291452');
 ```
 
 The result uses the same `items` and `total` shape as medicine search. A match identifies a product/package; it does not verify a particular pack's authenticity, batch, or expiry.
@@ -211,7 +221,7 @@ The result uses the same `items` and `total` shape as medicine search. A match i
 String? cursor;
 
 do {
-  final page = await oushodh.listMedicines(limit: 500, cursor: cursor);
+  final page = await oushodh.listMedicines(limit: 10, cursor: cursor);
 
   for (final medicine in page.items) {
     print(medicine.id);
@@ -233,7 +243,7 @@ Copy the whole database once, then fetch only what changed.
 ```dart
 DateTime? since = await loadLastSync();
 
-await for (final medicine in oushodh.medicines(limit: 500, updatedSince: since)) {
+await for (final medicine in oushodh.medicines(limit: 10, updatedSince: since)) {
   await save(medicine.uuid, medicine.json);
 
   if (since == null || medicine.lastUpdated.isAfter(since)) {
@@ -255,14 +265,15 @@ Every error extends `OushodhException`. It carries `status` (the HTTP status), `
 
 Match on the class or on `code`, never on `message`. The message is for people and may change.
 
-| Class                     | Status | `code`                           |
-| ------------------------- | ------ | -------------------------------- |
-| `BadRequestException`     | 400    | `bad_request`                    |
-| `AuthenticationException` | 401    | `unauthorized`                   |
-| `PlanException`           | 403    | `plan_expired`                   |
-| `NotFoundException`       | 404    | `not_found`                      |
-| `RateLimitException`      | 429    | `rate_limited`, `quota_exceeded` |
-| `ServerException`         | 5xx    | `internal`                       |
+| Class                     | Status | `code`                                                                              |
+| ------------------------- | ------ | ----------------------------------------------------------------------------------- |
+| `BadRequestException`     | 400    | `bad_request`, `invalid_cursor`                                                     |
+| `AuthenticationException` | 401    | `unauthorized`                                                                      |
+| `PlanException`           | 403    | `plan_required`, `plan_expired`                                                     |
+| `NotFoundException`       | 404    | `not_found`                                                                         |
+| `OushodhException`        | 413    | `body_too_large`                                                                    |
+| `RateLimitException`      | 429    | `rate_limited`, `quota_exceeded`, `daily_page_limit`, `sweep_paused`, `daily_limit` |
+| `ServerException`         | 5xx    | `internal`, `busy` (503)                                                            |
 | `ConnectionException`     | none   | none: the network failed         |
 | `OushodhTimeoutException` | none   | none: the attempt timed out      |
 
@@ -288,10 +299,12 @@ The SDK never puts your key in an error message or a URL.
 
 Your plan sets how many requests each key may make in a minute (60 a minute on Developer). It also sets how many your account may make in a month.
 
-An account with no plan is on the free tier: test apps only, one key, 10 requests a minute and 1,000 a month for the whole account. On a plan, a test app's keys run at 10 a minute and share 5,000 requests a month.
+An account with no plan is on the free tier: test apps only, one key, 10 requests a minute and 300 a month for the whole account. On a plan, a test app's keys run at 10 a minute and share the plan's monthly requests.
 
 - Over the minute's limit, the API answers `429 rate_limited`. The `Retry-After` header says how many seconds to wait. The SDK waits that long and tries again.
-- When the month's requests are used up, the API answers `429 quota_exceeded` until the next month. Its `Retry-After` counts the seconds to the next month, so the SDK never waits for it. It throws at once, and `RateLimitException.retryAfter` holds those seconds.
+- `429 quota_exceeded` means the month's requests are used up. `Retry-After` runs to the start of next month.
+- `429 daily_page_limit`, `sweep_paused` and `daily_limit` mean a daily cap. `Retry-After` runs to midnight in Bangladesh (Asia/Dhaka).
+- For those four codes the SDK never waits. It throws at once, and `RateLimitException.retryAfter` holds the seconds.
 - After a `5xx` or a network error, the SDK waits a short, growing time with jitter and tries again.
 - It never retries a `400`, `401`, `403` or `404`: the same request gets the same answer.
 - It retries at most `maxRetries` times. Set `maxRetries: 0` to turn retries off.
@@ -300,9 +313,9 @@ Every route reads data (`lookupMedicines()` is a POST, but only a read), so a re
 
 ## Plans
 
-Every plan reads every medicine: lists, search, lookups by ID, images and `updated_since` sync. Plans differ in requests a month, requests a minute per key, the number of API keys, and how many production apps the licence allows (Developer 1, Team up to 5, Agency unlimited, Custom as agreed in writing). The production-app limit is a licence term: the API does not enforce it.
+Every plan reads the same medicines: lists, search, lookups by ID, images and `updated_since` sync. Plans differ in requests a month, requests a minute per key, the number of API keys, and how many production apps the account may have (Developer 1, Team up to 5, Custom as agreed in writing). The portal enforces the limit and answers `403 app_limit`.
 
-`PlanException` with `code` `plan_expired` means the account's plan has ended, or a production app's key has no plan: the free tier runs test apps only.
+`PlanException` with `code` `plan_required` means the call needs a paid plan: the manufacturer endpoints and `expand=manufacturer`. With `code` `plan_expired` it means the account's plan has ended, or a production app's key has no plan: the free tier runs test apps only.
 
 ## Images
 

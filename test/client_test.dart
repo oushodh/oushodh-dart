@@ -12,6 +12,7 @@ Map<String, dynamic> medicine(String id) {
     'id': id,
     'uuid': '01a1ba6f-f4d6-7143-ac84-9376f520eef8',
     'brand': 'Napa',
+    'display_brand': 'Napa',
     'category': null,
     'product_name': 'Napa 500 mg Tablet',
     'product_image': null,
@@ -124,7 +125,7 @@ void main() {
         }),
       );
       final page = await oushodh.listMedicines(
-        limit: 500,
+        limit: 10,
         cursor: 'xyz',
         updatedSince: DateTime.utc(2026, 11, 8, 9, 30, 0, 123),
         q: 'napa 500',
@@ -132,7 +133,7 @@ void main() {
 
       expect(requests.single.url.path, '/v1/medicines');
       expect(requests.single.url.queryParameters, {
-        'limit': '500',
+        'limit': '10',
         'cursor': 'xyz',
         'updated_since': '2026-11-08T09:30:00Z',
         'q': 'napa 500',
@@ -243,14 +244,14 @@ void main() {
         }),
       );
       final page = await oushodh.listManufacturers(
-        limit: 50,
+        limit: 10,
         cursor: 'xyz',
         updatedSince: DateTime.utc(2026, 11, 8, 9, 30),
       );
 
       expect(requests.single.url.path, '/v1/manufacturers');
       expect(requests.single.url.queryParameters, {
-        'limit': '50',
+        'limit': '10',
         'cursor': 'xyz',
         'updated_since': '2026-11-08T09:30:00Z',
       });
@@ -334,6 +335,50 @@ void main() {
       expect(requests.single.url.queryParameters, {'q': 'napa', 'limit': '10'});
       expect(hits.total, 40);
       expect(hits.items.single.brand, 'Napa');
+    });
+
+    test('search sends offset and the filters only when set', () async {
+      final (oushodh, requests) = client((_) async => json({'items': <Object>[], 'total': 0}));
+
+      await oushodh.search(
+        'napa',
+        limit: 10,
+        offset: 20,
+        form: 'Tablet',
+        manufacturer: 42,
+        type: 'allopathic',
+        dgdaListed: false,
+      );
+      await oushodh.search('napa');
+
+      expect(requests.first.url.queryParameters, {
+        'q': 'napa',
+        'limit': '10',
+        'offset': '20',
+        'form': 'Tablet',
+        'manufacturer': '42',
+        'type': 'allopathic',
+        'dgda_listed': 'false',
+      });
+      expect(requests.last.url.query, 'q=napa');
+    });
+
+    test('listMedicines sends type and dgda_listed', () async {
+      final (oushodh, requests) = client((_) async => json({'items': <Object>[], 'next': null, 'total': 0}));
+
+      await oushodh.listMedicines(type: 'herbal', dgdaListed: true);
+
+      expect(requests.single.url.queryParameters, {'type': 'herbal', 'dgda_listed': 'true'});
+    });
+
+    test('displayBrand reads present, null and absent', () {
+      final present = Medicine({...medicine('MED-1'), 'display_brand': 'Priga', 'brand': 'Priga 25 Capsule'});
+      final nulled = Medicine({...medicine('MED-2'), 'display_brand': null});
+      final absent = Medicine(medicine('MED-3')..remove('display_brand'));
+
+      expect(present.displayBrand, 'Priga');
+      expect(nulled.displayBrand, 'Napa');
+      expect(absent.displayBrand, 'Napa');
     });
 
     test('searchByBarcode sends the code and options', () async {
@@ -546,15 +591,17 @@ void main() {
       expect(watch.elapsed, greaterThanOrEqualTo(const Duration(milliseconds: 950)));
     });
 
-    test('429 quota_exceeded throws at once with retryAfter', () async {
-      final (oushodh, requests) = client((_) async => error(429, 'quota_exceeded', headers: {'retry-after': '86400'}));
+    for (final code in ['quota_exceeded', 'daily_page_limit', 'sweep_paused', 'daily_limit']) {
+      test('429 $code throws at once with retryAfter', () async {
+        final (oushodh, requests) = client((_) async => error(429, code, headers: {'retry-after': '86400'}));
 
-      await expectLater(
-        oushodh.meta(),
-        throwsA(isA<RateLimitException>().having((e) => e.retryAfter, 'retryAfter', 86400)),
-      );
-      expect(requests, hasLength(1));
-    });
+        await expectLater(
+          oushodh.meta(),
+          throwsA(isA<RateLimitException>().having((e) => e.retryAfter, 'retryAfter', 86400)),
+        );
+        expect(requests, hasLength(1));
+      });
+    }
 
     test('a 5xx is retried, then succeeds', () async {
       var calls = 0;
