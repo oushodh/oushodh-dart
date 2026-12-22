@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (22 Dec, 2026)
 
 - Fixed: `names`, `dgdaListed`, `medicines` and `updatedAt` threw on a medicine's manufacturer. The API sends only its
   `id` and `name` there, unless the request asks for `expand: 'manufacturer'`.
