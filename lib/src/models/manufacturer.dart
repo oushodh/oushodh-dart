@@ -3,6 +3,9 @@ import 'manufacturer_about.dart';
 import 'manufacturer_name.dart';
 
 /// One manufacturer, under the name the DGDA register spells.
+///
+/// On a medicine the API sends only [id] and [name] unless the request asks for `expand: 'manufacturer'`: every other
+/// field is then `null` and [names] is empty.
 class Manufacturer {
   Manufacturer(this.json);
 
@@ -16,10 +19,10 @@ class Manufacturer {
   String get name => json['name'] as String;
 
   /// Divisions and other spellings linked to this company. A medicine's `manufacturer` can be one of them.
-  List<ManufacturerName> get names => mapList(json['names']).map(ManufacturerName.new).toList();
+  List<ManufacturerName> get names => mapList(json['names'] ?? const []).map(ManufacturerName.new).toList();
 
   /// `true` when the DGDA company list names it.
-  bool get dgdaListed => json['dgda_listed'] as bool;
+  bool? get dgdaListed => json['dgda_listed'] as bool?;
 
   /// The address the DGDA company list gives.
   String? get address => json['address'] as String?;
@@ -53,8 +56,12 @@ class Manufacturer {
   }
 
   /// How many medicines it makes, divisions included.
-  int get medicines => json['medicines'] as int;
+  int? get medicines => json['medicines'] as int?;
 
   /// When this record last changed.
-  DateTime get updatedAt => DateTime.parse(json['updated_at'] as String);
+  DateTime? get updatedAt {
+    final value = json['updated_at'] as String?;
+
+    return value == null ? null : DateTime.parse(value);
+  }
 }
