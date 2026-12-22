@@ -180,6 +180,19 @@ void main() {
       expect(requests.every((r) => r.url.queryParameters['form'] == 'Tablet'), isTrue);
     });
 
+    test('manufacturer can be the short object the API sends by default', () {
+      final maker = Medicine({
+        ...medicine('MED-000001'),
+        'manufacturer': {'id': 7, 'name': 'Beximco Pharmaceuticals PLC.'},
+      }).manufacturer!;
+
+      expect((maker.id, maker.name), (7, 'Beximco Pharmaceuticals PLC.'));
+      expect(maker.names, isEmpty);
+      expect(maker.dgdaListed, isNull);
+      expect(maker.medicines, isNull);
+      expect(maker.updatedAt, isNull);
+    });
+
     test('manufacturer is the manufacturer object, or null', () async {
       final maker = Medicine(medicine('MED-000001')).manufacturer!;
       expect(maker.id, 7);
