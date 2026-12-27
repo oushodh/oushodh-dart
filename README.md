@@ -272,7 +272,7 @@ Match on the class or on `code`, never on `message`. The message is for people a
 | `PlanException`           | 403    | `plan_required`, `plan_expired`                                                     |
 | `NotFoundException`       | 404    | `not_found`                                                                         |
 | `OushodhException`        | 413    | `body_too_large`                                                                    |
-| `RateLimitException`      | 429    | `rate_limited`, `quota_exceeded`, `daily_page_limit`, `sweep_paused`, `daily_limit` |
+| `RateLimitException`      | 429    | `rate_limited`, `quota_exceeded`, `daily_page_limit`, `daily_search_limit`, `sweep_paused`, `daily_limit` |
 | `ServerException`         | 5xx    | `internal`, `busy` (503)                                                            |
 | `ConnectionException`     | none   | none: the network failed         |
 | `OushodhTimeoutException` | none   | none: the attempt timed out      |
@@ -303,8 +303,9 @@ An account with no plan is on the free tier: test apps only, one key, 10 request
 
 - Over the minute's limit, the API answers `429 rate_limited`. The `Retry-After` header says how many seconds to wait. The SDK waits that long and tries again.
 - `429 quota_exceeded` means the month's requests are used up. `Retry-After` runs to the start of next month.
-- `429 daily_page_limit`, `sweep_paused` and `daily_limit` mean a daily cap. `Retry-After` runs to midnight in Bangladesh (Asia/Dhaka).
-- For those four codes the SDK never waits. It throws at once, and `RateLimitException.retryAfter` holds the seconds.
+- `429 daily_page_limit`, `daily_search_limit`, `sweep_paused` and `daily_limit` mean a daily cap. `Retry-After` runs to
+  midnight in Bangladesh (Asia/Dhaka).
+- For those five codes the SDK never waits. It throws at once, and `RateLimitException.retryAfter` holds the seconds.
 - After a `5xx` or a network error, the SDK waits a short, growing time with jitter and tries again.
 - It never retries a `400`, `401`, `403` or `404`: the same request gets the same answer.
 - It retries at most `maxRetries` times. Set `maxRetries: 0` to turn retries off.

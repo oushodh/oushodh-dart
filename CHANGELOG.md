@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Docs: `daily_search_limit`: a free or test key reached its searches for the day. It is not retried.
+- Docs: the barcode call is in the list of methods, and the README says manufacturers.
+
 ## 0.6.0 (22 Dec, 2026)
 
 - Fixed: `names`, `dgdaListed`, `medicines` and `updatedAt` threw on a medicine's manufacturer. The API sends only its
