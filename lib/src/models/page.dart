@@ -1,14 +1,15 @@
 import 'json.dart';
-import 'medicine.dart';
+import 'medicine_card.dart';
 
-/// One page of medicines from [Oushodh.listMedicines].
-class Page {
-  Page(this.json);
+/// One page of medicines from [Oushodh.listMedicines] or [Oushodh.listMedicinesFull].
+class Page<T extends MedicineCard> {
+  Page(this.json, this._make);
 
   final Map<String, dynamic> json;
+  final T Function(Map<String, dynamic>) _make;
 
   /// The medicines on this page.
-  List<Medicine> get items => mapList(json['items']).map(Medicine.new).toList();
+  List<T> get items => mapList(json['items']).map(_make).toList();
 
   /// Pass it back as `cursor` for the next page. `null` on the last page.
   String? get next => json['next'] as String?;

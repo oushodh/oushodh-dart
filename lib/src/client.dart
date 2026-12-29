@@ -6,10 +6,13 @@ import 'package:http/http.dart' as http;
 import 'env.dart' if (dart.library.io) 'env_io.dart';
 import 'errors/oushodh_exception.dart';
 import 'http/transport.dart';
+import 'models/json.dart';
 import 'models/lookup_result.dart';
 import 'models/manufacturer.dart';
+import 'models/manufacturer_card.dart';
 import 'models/manufacturer_page.dart';
 import 'models/medicine.dart';
+import 'models/medicine_card.dart';
 import 'models/medicine_detail.dart';
 import 'models/meta.dart';
 import 'models/page.dart';
@@ -59,7 +62,7 @@ class Oushodh {
     return Meta(await _json('/v1/meta', {}));
   }
 
-  /// One page of medicines, in the order of their permanent number.
+  /// One page of medicines, as short records, in the order of their permanent number.
   ///
   /// [limit] is 1 to 10 (the API's default is 10; a bigger number returns 10). [cursor] is the `next`
   /// value from the page before. [updatedSince] keeps only medicines changed
@@ -69,7 +72,8 @@ class Oushodh {
   /// dosage form, and [manufacturer] only those of the manufacturer with that ID.
   /// [type] keeps only medicines of that medicine system (`allopathic`, `homoeopathic`, `herbal`, `ayurvedic`
   /// or `unani`). [dgdaListed] `true` keeps only medicines on the DGDA register, `false` only those not on it.
-  Future<Page> listMedicines({
+  /// [expand] `manufacturer` puts each medicine's whole manufacturer in it, on a paid plan.
+  Future<Page<MedicineCard>> listMedicines({
     int? limit,
     String? cursor,
     DateTime? updatedSince,
@@ -79,24 +83,26 @@ class Oushodh {
     int? manufacturer,
     String? type,
     bool? dgdaListed,
+    String? expand,
   }) async {
-    final query = {
-      'limit': ?limit?.toString(),
-      'cursor': ?cursor,
-      'updated_since': ?(updatedSince == null ? null : _formatTime(updatedSince)),
-      'q': ?q,
-      'generic': ?generic,
-      'form': ?form,
-      'manufacturer': ?manufacturer?.toString(),
-      'type': ?type,
-      'dgda_listed': ?dgdaListed?.toString(),
-    };
+    final query = _query(
+      limit: limit,
+      cursor: cursor,
+      updatedSince: updatedSince,
+      q: q,
+      generic: generic,
+      form: form,
+      manufacturer: manufacturer,
+      type: type,
+      dgdaListed: dgdaListed,
+      expand: expand,
+    );
 
-    return Page(await _json('/v1/medicines', query));
+    return Page(await _json('/v1/medicines', query), MedicineCard.new);
   }
 
-  /// Every medicine, page after page, following `next` to the end.
-  Stream<Medicine> medicines({
+  /// Like [listMedicines], with whole records. It needs a paid plan: a free key gets `403 plan_required`.
+  Future<Page<Medicine>> listMedicinesFull({
     int? limit,
     String? cursor,
     DateTime? updatedSince,
@@ -106,41 +112,92 @@ class Oushodh {
     int? manufacturer,
     String? type,
     bool? dgdaListed,
-  }) async* {
-    var next = cursor;
+    String? expand,
+  }) async {
+    final query = _query(
+      limit: limit,
+      cursor: cursor,
+      updatedSince: updatedSince,
+      q: q,
+      generic: generic,
+      form: form,
+      manufacturer: manufacturer,
+      type: type,
+      dgdaListed: dgdaListed,
+      expand: expand,
+      view: 'full',
+    );
 
-    while (true) {
-      final page = await listMedicines(
-        limit: limit,
-        cursor: next,
-        updatedSince: updatedSince,
-        q: q,
-        generic: generic,
-        form: form,
-        manufacturer: manufacturer,
-        type: type,
-        dgdaListed: dgdaListed,
-      );
-
-      for (final medicine in page.items) {
-        yield medicine;
-      }
-
-      if (page.next == null) {
-        return;
-      }
-
-      next = page.next;
-    }
+    return Page(await _json('/v1/medicines', query), Medicine.new);
   }
 
-  /// The best matches for a person typing a name, best match first. [limit] is 1 to 10; a bigger number returns 10.
+  /// Every medicine, as a short record, page after page, following `next` to the end.
+  Stream<MedicineCard> medicines({
+    int? limit,
+    String? cursor,
+    DateTime? updatedSince,
+    String? q,
+    String? generic,
+    String? form,
+    int? manufacturer,
+    String? type,
+    bool? dgdaListed,
+    String? expand,
+  }) {
+    final query = _query(
+      limit: limit,
+      cursor: cursor,
+      updatedSince: updatedSince,
+      q: q,
+      generic: generic,
+      form: form,
+      manufacturer: manufacturer,
+      type: type,
+      dgdaListed: dgdaListed,
+      expand: expand,
+    );
+
+    return _all('/v1/medicines', query, MedicineCard.new);
+  }
+
+  /// Like [medicines], with whole records. It needs a paid plan: a free key gets `403 plan_required`.
+  Stream<Medicine> medicinesFull({
+    int? limit,
+    String? cursor,
+    DateTime? updatedSince,
+    String? q,
+    String? generic,
+    String? form,
+    int? manufacturer,
+    String? type,
+    bool? dgdaListed,
+    String? expand,
+  }) {
+    final query = _query(
+      limit: limit,
+      cursor: cursor,
+      updatedSince: updatedSince,
+      q: q,
+      generic: generic,
+      form: form,
+      manufacturer: manufacturer,
+      type: type,
+      dgdaListed: dgdaListed,
+      expand: expand,
+      view: 'full',
+    );
+
+    return _all('/v1/medicines', query, Medicine.new);
+  }
+
+  /// The best matches for a person typing a name, as short records, best match first. [limit] is 1 to 10; a bigger number returns 10.
   ///
   /// [offset] skips that many of the best matches, to show the next page. [form] keeps only medicines in that dosage
   /// form, [manufacturer] only those of the manufacturer with that ID, and [type] only those of that medicine system
   /// (`allopathic`, `homoeopathic`, `herbal`, `ayurvedic` or `unani`). [dgdaListed] `true` keeps only medicines on the
-  /// DGDA register, `false` only those not on it.
-  Future<SearchResult> search(
+  /// DGDA register, `false` only those not on it. [expand] `manufacturer` puts each medicine's whole manufacturer in it, on a
+  /// paid plan.
+  Future<SearchResult<MedicineCard>> search(
     String q, {
     int? limit,
     int? offset,
@@ -148,23 +205,52 @@ class Oushodh {
     int? manufacturer,
     String? type,
     bool? dgdaListed,
+    String? expand,
   }) async {
-    return SearchResult(
-      await _json('/v1/medicines/search', {
-        'q': q,
-        'limit': ?limit?.toString(),
-        'offset': ?offset?.toString(),
-        'form': ?form,
-        'manufacturer': ?manufacturer?.toString(),
-        'type': ?type,
-        'dgda_listed': ?dgdaListed?.toString(),
-      }),
+    final query = _query(
+      q: q,
+      limit: limit,
+      offset: offset,
+      form: form,
+      manufacturer: manufacturer,
+      type: type,
+      dgdaListed: dgdaListed,
+      expand: expand,
     );
+
+    return SearchResult(await _json('/v1/medicines/search', query), MedicineCard.new);
   }
 
-  /// Find exact GTIN matches. The API validates the check digit and returns reviewed package matches only.
+  /// Like [search], with whole records. It needs a paid plan: a free key gets `403 plan_required`.
+  Future<SearchResult<Medicine>> searchFull(
+    String q, {
+    int? limit,
+    int? offset,
+    String? form,
+    int? manufacturer,
+    String? type,
+    bool? dgdaListed,
+    String? expand,
+  }) async {
+    final query = _query(
+      q: q,
+      limit: limit,
+      offset: offset,
+      form: form,
+      manufacturer: manufacturer,
+      type: type,
+      dgdaListed: dgdaListed,
+      expand: expand,
+      view: 'full',
+    );
+
+    return SearchResult(await _json('/v1/medicines/search', query), Medicine.new);
+  }
+
+  /// Find exact GTIN matches. The API validates the check digit and returns reviewed package matches only,
+  /// as whole records.
   /// [limit] is 1 to 10. [expand] needs a paid plan: a free key gets `403 plan_required`.
-  Future<SearchResult> searchByBarcode(String code, {int? limit, int? offset, String? expand}) async {
+  Future<SearchResult<Medicine>> searchByBarcode(String code, {int? limit, int? offset, String? expand}) async {
     return SearchResult(
       await _json('/v1/medicines/barcode', {
         'code': code,
@@ -172,12 +258,15 @@ class Oushodh {
         'offset': ?offset?.toString(),
         'expand': ?expand,
       }),
+      Medicine.new,
     );
   }
 
   /// One medicine by its ID in any profile, an old ID, or its UUID.
-  Future<MedicineDetail> getMedicine(String ref) async {
-    return MedicineDetail(await _json('/v1/medicines/${Uri.encodeComponent(ref)}', {}));
+  ///
+  /// [expand] `manufacturer` puts its whole manufacturer in it, on a paid plan.
+  Future<MedicineDetail> getMedicine(String ref, {String? expand}) async {
+    return MedicineDetail(await _json('/v1/medicines/${Uri.encodeComponent(ref)}', {'expand': ?expand}));
   }
 
   /// Up to 10 medicines by ID in one call, as [LookupResult.items] in the order of [refs].
@@ -186,45 +275,52 @@ class Oushodh {
   /// medicine comes back with a null `medicine` and an `error`, not as an
   /// exception. Each ref counts as one request against the minute and the
   /// month, so a batch fits in what is left or is refused whole. The answer
-  /// leaves out the monograph: use [getMedicine] for that.
-  Future<LookupResult> lookupMedicines(List<String> refs) async {
-    final response = await _transport.postJson(Uri.parse('$baseUrl/v1/medicines/lookup'), {'refs': refs});
+  /// leaves out the monograph: use [getMedicine] for that. [expand]
+  /// `manufacturer` puts each medicine's whole manufacturer in it, on a paid plan.
+  Future<LookupResult> lookupMedicines(List<String> refs, {String? expand}) async {
+    final response = await _transport.postJson(_uri('/v1/medicines/lookup', {'expand': ?expand}), {'refs': refs});
 
     return LookupResult(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
   }
 
-  /// One page of manufacturers that make at least one medicine, in ID order.
+  /// One page of manufacturers, as short records, that make at least one medicine, in ID order.
   ///
   /// [limit] is 1 to 10 (the API's default is 10; a bigger number returns 10). [cursor] is the `next`
   /// value from the page before. [updatedSince] keeps only manufacturers
   /// changed at or after that time, oldest change first.
-  Future<ManufacturerPage> listManufacturers({int? limit, String? cursor, DateTime? updatedSince}) async {
-    final query = {
-      'limit': ?limit?.toString(),
-      'cursor': ?cursor,
-      'updated_since': ?(updatedSince == null ? null : _formatTime(updatedSince)),
-    };
+  Future<ManufacturerPage<ManufacturerCard>> listManufacturers({
+    int? limit,
+    String? cursor,
+    DateTime? updatedSince,
+  }) async {
+    final query = _query(limit: limit, cursor: cursor, updatedSince: updatedSince);
 
-    return ManufacturerPage(await _json('/v1/manufacturers', query));
+    return ManufacturerPage(await _json('/v1/manufacturers', query), ManufacturerCard.new);
   }
 
-  /// Every manufacturer, page after page, following `next` to the end.
-  Stream<Manufacturer> manufacturers({int? limit, String? cursor, DateTime? updatedSince}) async* {
-    var next = cursor;
+  /// Like [listManufacturers], with whole records. It needs a paid plan: a free key gets `403 plan_required`.
+  Future<ManufacturerPage<Manufacturer>> listManufacturersFull({
+    int? limit,
+    String? cursor,
+    DateTime? updatedSince,
+  }) async {
+    final query = _query(limit: limit, cursor: cursor, updatedSince: updatedSince, view: 'full');
 
-    while (true) {
-      final page = await listManufacturers(limit: limit, cursor: next, updatedSince: updatedSince);
+    return ManufacturerPage(await _json('/v1/manufacturers', query), Manufacturer.new);
+  }
 
-      for (final manufacturer in page.items) {
-        yield manufacturer;
-      }
+  /// Every manufacturer, as a short record, page after page, following `next` to the end.
+  Stream<ManufacturerCard> manufacturers({int? limit, String? cursor, DateTime? updatedSince}) {
+    final query = _query(limit: limit, cursor: cursor, updatedSince: updatedSince);
 
-      if (page.next == null) {
-        return;
-      }
+    return _all('/v1/manufacturers', query, ManufacturerCard.new);
+  }
 
-      next = page.next;
-    }
+  /// Like [manufacturers], with whole records. It needs a paid plan: a free key gets `403 plan_required`.
+  Stream<Manufacturer> manufacturersFull({int? limit, String? cursor, DateTime? updatedSince}) {
+    final query = _query(limit: limit, cursor: cursor, updatedSince: updatedSince, view: 'full');
+
+    return _all('/v1/manufacturers', query, Manufacturer.new);
   }
 
   /// One manufacturer by its ID, such as a medicine's `manufacturer?.id`.
@@ -252,11 +348,64 @@ class Oushodh {
   }
 
   Future<Map<String, dynamic>> _json(String path, Map<String, String> query) async {
-    final uri = Uri.parse('$baseUrl$path');
-    final response = await _transport.get(query.isEmpty ? uri : uri.replace(queryParameters: query), auth: true);
+    final response = await _transport.get(_uri(path, query), auth: true);
 
     return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   }
+
+  Uri _uri(String path, Map<String, String> query) {
+    final uri = Uri.parse('$baseUrl$path');
+
+    return query.isEmpty ? uri : uri.replace(queryParameters: query);
+  }
+
+  Stream<T> _all<T>(String path, Map<String, String> query, T Function(Map<String, dynamic>) make) async* {
+    while (true) {
+      final page = await _json(path, query);
+
+      for (final item in mapList(page['items'])) {
+        yield make(item);
+      }
+
+      final next = page['next'] as String?;
+
+      if (next == null) {
+        return;
+      }
+
+      query = {...query, 'cursor': next};
+    }
+  }
+}
+
+Map<String, String> _query({
+  String? q,
+  int? limit,
+  String? cursor,
+  int? offset,
+  DateTime? updatedSince,
+  String? generic,
+  String? form,
+  int? manufacturer,
+  String? type,
+  bool? dgdaListed,
+  String? view,
+  String? expand,
+}) {
+  return {
+    'q': ?q,
+    'limit': ?limit?.toString(),
+    'cursor': ?cursor,
+    'offset': ?offset?.toString(),
+    'updated_since': ?(updatedSince == null ? null : _formatTime(updatedSince)),
+    'generic': ?generic,
+    'form': ?form,
+    'manufacturer': ?manufacturer?.toString(),
+    'type': ?type,
+    'dgda_listed': ?dgdaListed?.toString(),
+    'view': ?view,
+    'expand': ?expand,
+  };
 }
 
 String _formatTime(DateTime time) {
