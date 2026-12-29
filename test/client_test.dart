@@ -124,7 +124,7 @@ void main() {
           'total': 9,
         }),
       );
-      final page = await oushodh.listMedicines(
+      final page = await oushodh.listMedicinesFull(
         limit: 10,
         cursor: 'xyz',
         updatedSince: DateTime.utc(2026, 11, 8, 9, 30, 0, 123),
@@ -137,6 +137,7 @@ void main() {
         'cursor': 'xyz',
         'updated_since': '2026-11-08T09:30:00Z',
         'q': 'napa 500',
+        'view': 'full',
       });
       expect(page.total, 9);
       expect(page.next, 'abc');
@@ -180,6 +181,95 @@ void main() {
       expect(requests.every((r) => r.url.queryParameters['form'] == 'Tablet'), isTrue);
     });
 
+    test('lists and search give cards', () async {
+      final card = {
+        'id': 'MED-012933',
+        'uuid': '01a1ba6f-f4d6-7143-ac84-9376f520eef8',
+        'product_name': 'Napa 500 mg Tablet',
+        'brand': 'Napa',
+        'strength': '500 mg',
+        'dosage_form': 'Tablet',
+        'generic_name': 'Paracetamol',
+        'manufacturer': {'id': 7, 'name': 'Beximco Pharmaceuticals PLC.'},
+        'price': 1.2,
+        'price_per': 'unit',
+        'product_image': null,
+        'last_updated': '2026-11-09T15:27:34Z',
+      };
+      final (oushodh, requests) = client(
+        (_) async => json({
+          'items': [card, medicine('MED-000001')],
+          'next': null,
+          'total': 2,
+        }),
+      );
+      final listed = await oushodh.medicines().toList();
+      final found = (await oushodh.search('napa')).items.first;
+
+      expect(listed.map((m) => m.id), ['MED-012933', 'MED-000001']);
+      expect((found.productName, found.brand, found.strength), ('Napa 500 mg Tablet', 'Napa', '500 mg'));
+      expect((found.dosageForm, found.genericName), ('Tablet', 'Paracetamol'));
+      expect((found.price, found.pricePer, found.productImage), (1.2, 'unit', null));
+      expect(found.lastUpdated, DateTime.utc(2026, 11, 9, 15, 27, 34));
+      expect(found.manufacturer?.dgdaListed, isNull);
+      expect(requests.first.url.query, isEmpty);
+    });
+
+    test('manufacturer lists give cards', () async {
+      final card = {
+        'id': 7,
+        'name': 'Beximco Pharmaceuticals PLC.',
+        'medicine_type': null,
+        'medicines': 120,
+        'updated_at': '2026-11-09T15:27:34Z',
+      };
+      final (oushodh, _) = client(
+        (_) async => json({
+          'items': [card, manufacturer(8)],
+          'next': null,
+          'total': 2,
+        }),
+      );
+      final items = (await oushodh.listManufacturers()).items;
+
+      expect(items.map((m) => (m.id, m.medicines)), [(7, 120), (8, 120)]);
+      expect(items.first.medicineType, isNull);
+      expect(items.first.updatedAt, DateTime.utc(2026, 11, 9, 15, 27, 34));
+    });
+
+    test('the full calls send view and give whole records', () async {
+      final (oushodh, requests) = client((r) async {
+        final item = r.url.path.contains('manufacturers') ? manufacturer(7) : medicine('MED-000001');
+
+        return json({
+          'items': [item],
+          'next': null,
+          'total': 1,
+        });
+      });
+
+      expect((await oushodh.medicinesFull(expand: 'manufacturer').single).prices.currency, 'BDT');
+      expect((await oushodh.searchFull('napa', expand: 'manufacturer')).items.single.dgdaListed, isTrue);
+      expect((await oushodh.listManufacturersFull()).items.single.licence, 'L-1');
+      expect((await oushodh.manufacturersFull().single).names, hasLength(1));
+      expect(requests.map((r) => r.url.query), [
+        'view=full&expand=manufacturer',
+        'q=napa&view=full&expand=manufacturer',
+        'view=full',
+        'view=full',
+      ]);
+    });
+
+    test('getMedicine and lookupMedicines send expand', () async {
+      final (oushodh, requests) = client((_) async => json({'items': <Object>[]}));
+
+      await oushodh.getMedicine('MED-000001', expand: 'manufacturer');
+      await oushodh.lookupMedicines(['MED-000001'], expand: 'manufacturer');
+
+      expect(requests.map((r) => r.url.query), ['expand=manufacturer', 'expand=manufacturer']);
+      expect(requests.last.url.path, '/v1/medicines/lookup');
+    });
+
     test('manufacturer can be the short object the API sends by default', () {
       final maker = Medicine({
         ...medicine('MED-000001'),
@@ -187,7 +277,7 @@ void main() {
       }).manufacturer!;
 
       expect((maker.id, maker.name), (7, 'Beximco Pharmaceuticals PLC.'));
-      expect(maker.names, isEmpty);
+      expect(maker.names, isNull);
       expect(maker.dgdaListed, isNull);
       expect(maker.medicines, isNull);
       expect(maker.updatedAt, isNull);
@@ -197,7 +287,7 @@ void main() {
       final maker = Medicine(medicine('MED-000001')).manufacturer!;
       expect(maker.id, 7);
       expect(maker.name, 'Beximco Pharmaceuticals PLC.');
-      expect(maker.names.single.name, 'Beximco Pharma');
+      expect(maker.names?.single.name, 'Beximco Pharma');
       expect(maker.about?.paragraphs, ['A maker.']);
       expect(Medicine({...medicine('MED-000001'), 'manufacturer': null}).manufacturer, isNull);
     });
@@ -292,8 +382,8 @@ void main() {
 
       expect(requests.single.url.path, '/v1/manufacturers/7');
       expect(maker.id, 7);
-      expect(maker.names.single.name, 'Beximco Pharma');
-      expect(maker.names.single.role, 'division');
+      expect(maker.names?.single.name, 'Beximco Pharma');
+      expect(maker.names?.single.role, 'division');
       expect(maker.dgdaListed, isTrue);
       expect(maker.address, isNull);
       expect(maker.licence, 'L-1');

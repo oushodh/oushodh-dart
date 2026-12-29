@@ -5,7 +5,7 @@ import 'manufacturer_name.dart';
 /// One manufacturer, under the name the DGDA register spells.
 ///
 /// On a medicine the API sends only [id] and [name] unless the request asks for `expand: 'manufacturer'`: every other
-/// field is then `null` and [names] is empty.
+/// field is then `null`.
 class Manufacturer {
   Manufacturer(this.json);
 
@@ -19,7 +19,11 @@ class Manufacturer {
   String get name => json['name'] as String;
 
   /// Divisions and other spellings linked to this company. A medicine's `manufacturer` can be one of them.
-  List<ManufacturerName> get names => mapList(json['names'] ?? const []).map(ManufacturerName.new).toList();
+  List<ManufacturerName>? get names {
+    final value = json['names'];
+
+    return value == null ? null : mapList(value).map(ManufacturerName.new).toList();
+  }
 
   /// `true` when the DGDA company list names it.
   bool? get dgdaListed => json['dgda_listed'] as bool?;

@@ -76,7 +76,7 @@ print('${meta.client} ${meta.idProfile} ${meta.medicines} ${meta.lastImport}');
 
 ### `listMedicines()`
 
-One page of medicines, in the order of their permanent number. It returns a `Page` with `items`, `next` and `total`.
+One page of medicines, in the order of their permanent number. It returns a `Page` with `items`, `next` and `total`. Each item is a [short record](#short-and-whole-records).
 
 ```dart
 final page = await oushodh.listMedicines(limit: 10, q: 'napa');
@@ -95,12 +95,13 @@ print('${page.total} ${page.items.length} ${page.next}');
 | `manufacturer` | An `int`: a manufacturer ID. Keeps only that manufacturer's medicines.                             |
 | `type`         | `allopathic`, `homoeopathic`, `herbal`, `ayurvedic` or `unani`. Keeps only that medicine system.   |
 | `dgdaListed`   | A `bool`. `true` keeps medicines on the DGDA register, `false` those not on it.                    |
+| `expand`       | `manufacturer` puts each medicine's whole manufacturer in it, on a paid plan.                      |
 
 Each filter is sent only when you set it.
 
 ### `medicines()`
 
-Every medicine, page after page, as a `Stream<Medicine>`. It takes the same arguments as `listMedicines()`. See [Paging](#paging).
+Every medicine, page after page, as a `Stream<MedicineCard>`. It takes the same arguments as `listMedicines()`. See [Paging](#paging).
 
 ```dart
 await for (final medicine in oushodh.medicines(limit: 10)) {
@@ -118,13 +119,27 @@ final hits = await oushodh.search('napa 500', limit: 10);
 print('${hits.total} ${hits.items.firstOrNull?.productName}');
 ```
 
-`search()` also takes `offset` and the filters `form`, `manufacturer`, `type` and `dgdaListed`. They mean the same as in `listMedicines()`. Each is sent only when you set it. Add `limit` to `offset` for the next page.
+`search()` also takes `offset`, `expand` and the filters `form`, `manufacturer`, `type` and `dgdaListed`. They mean the same as in `listMedicines()`. Each is sent only when you set it. Add `limit` to `offset` for the next page.
 
 ```dart
 final next = await oushodh.search('napa', limit: 10, offset: 10, type: 'allopathic', dgdaListed: true);
 ```
 
-`Medicine.displayBrand` is the brand to show people. It is `brand` when nothing needed a change.
+### Short and whole records
+
+Lists and name search give a short record for each medicine, a `MedicineCard`: `id`, `uuid`, `productName`, `brand`, `strength`, `dosageForm`, `genericName`, `manufacturer`, `price`, `pricePer`, `productImage` and `lastUpdated`. Manufacturer lists give a `ManufacturerCard`: `id`, `name`, `medicineType`, `medicines` and `updatedAt`.
+
+`getMedicine()`, `lookupMedicines()`, `searchByBarcode()` and `getManufacturer()` give the whole record. On a paid plan, `listMedicinesFull()`, `medicinesFull()`, `searchFull()`, `listManufacturersFull()` and `manufacturersFull()` take the same arguments and give whole records too:
+
+```dart
+final page = await oushodh.listMedicinesFull(limit: 10);
+
+print(page.items.firstOrNull?.prices.unit?.amount);
+```
+
+A medicine's `manufacturer` holds its `id` and `name`, or is `null` when the medicine has none on record. On a paid plan, `expand: 'manufacturer'` puts the whole manufacturer there. Without it, the other fields are `null`.
+
+`Medicine.displayBrand`, on a whole record, is the brand to show people. It is `brand` when nothing needed a change.
 
 ### `getMedicine()`
 
@@ -160,19 +175,19 @@ final page = await oushodh.listManufacturers(limit: 10);
 print('${page.total} ${page.items.firstOrNull?.name}');
 ```
 
-| Argument       | What it does                                                                    |
-| -------------- | ------------------------------------------------------------------------------- |
-| `limit`        | 1 to 10. The API's default is 10. A bigger number returns 10.                   |
-| `cursor`       | The `next` value from the page before.                                          |
+| Argument       | What it does                                                                        |
+| -------------- | ----------------------------------------------------------------------------------- |
+| `limit`        | 1 to 10. The API's default is 10. A bigger number returns 10.                       |
+| `cursor`       | The `next` value from the page before.                                              |
 | `updatedSince` | A `DateTime`. Keeps only manufacturers changed at or after it, oldest change first. |
 
 ### `manufacturers()`
 
-Every manufacturer, page after page, as a `Stream<Manufacturer>`. It takes the same arguments as `listManufacturers()`.
+Every manufacturer, page after page, as a `Stream<ManufacturerCard>`. It takes the same arguments as `listManufacturers()`.
 
 ```dart
-await for (final maker in oushodh.manufacturers()) {
-  print('${maker.name} ${maker.medicines}');
+await for (final manufacturer in oushodh.manufacturers()) {
+  print('${manufacturer.name} ${manufacturer.medicines}');
 }
 ```
 
@@ -181,9 +196,9 @@ await for (final maker in oushodh.manufacturers()) {
 One manufacturer by its ID, such as `medicine.manufacturer?.id`. An ID that names none throws `NotFoundException`.
 
 ```dart
-final maker = await oushodh.getManufacturer(7);
+final manufacturer = await oushodh.getManufacturer(7);
 
-print('${maker.name} ${maker.names.length} ${maker.about?.paragraphs.firstOrNull}');
+print('${manufacturer.name} ${manufacturer.names?.length} ${manufacturer.about?.paragraphs.firstOrNull}');
 ```
 
 `about.reviewed` is `false` while no person has checked the profile.
@@ -254,6 +269,7 @@ await for (final medicine in oushodh.medicines(limit: 10, updatedSince: since)) 
 await storeLastSync(since);
 ```
 
+- The loop saves short records. To keep whole ones, use `medicinesFull()` on a paid plan.
 - `updatedSince` takes a `DateTime`. The SDK sends it in UTC to the whole second, like `2026-11-08T09:30:00Z`.
 - "At or after" means a change in the same second is never missed. The medicine that set the time comes back once more.
 - Store the `uuid` as the key: it never changes. Show the `id` to people.
@@ -265,17 +281,17 @@ Every error extends `OushodhException`. It carries `status` (the HTTP status), `
 
 Match on the class or on `code`, never on `message`. The message is for people and may change.
 
-| Class                     | Status | `code`                                                                              |
-| ------------------------- | ------ | ----------------------------------------------------------------------------------- |
-| `BadRequestException`     | 400    | `bad_request`, `invalid_cursor`                                                     |
-| `AuthenticationException` | 401    | `unauthorized`                                                                      |
-| `PlanException`           | 403    | `plan_required`, `plan_expired`                                                     |
-| `NotFoundException`       | 404    | `not_found`                                                                         |
-| `OushodhException`        | 413    | `body_too_large`                                                                    |
+| Class                     | Status | `code`                                                                                                    |
+| ------------------------- | ------ | --------------------------------------------------------------------------------------------------------- |
+| `BadRequestException`     | 400    | `bad_request`, `invalid_cursor`                                                                           |
+| `AuthenticationException` | 401    | `unauthorized`                                                                                            |
+| `PlanException`           | 403    | `plan_required`, `plan_expired`                                                                           |
+| `NotFoundException`       | 404    | `not_found`                                                                                               |
+| `OushodhException`        | 413    | `body_too_large`                                                                                          |
 | `RateLimitException`      | 429    | `rate_limited`, `quota_exceeded`, `daily_page_limit`, `daily_search_limit`, `sweep_paused`, `daily_limit` |
-| `ServerException`         | 5xx    | `internal`, `busy` (503)                                                            |
-| `ConnectionException`     | none   | none: the network failed         |
-| `OushodhTimeoutException` | none   | none: the attempt timed out      |
+| `ServerException`         | 5xx    | `internal`, `busy` (503)                                                                                  |
+| `ConnectionException`     | none   | none: the network failed                                                                                  |
+| `OushodhTimeoutException` | none   | none: the attempt timed out                                                                               |
 
 `OushodhTimeoutException` extends `ConnectionException`. Both have `status` and `code` set to `null`. An answer whose body is not JSON has `code` set to `null` and the message `HTTP <status>`.
 
@@ -316,11 +332,11 @@ Every route reads data (`lookupMedicines()` is a POST, but only a read), so a re
 
 Every plan reads the same medicines: lists, search, lookups by ID, images and `updated_since` sync. Plans differ in requests a month, requests a minute per key, the number of API keys, and how many production apps the account may have (Developer 1, Team up to 5, Custom as agreed in writing). The portal enforces the limit and answers `403 app_limit`.
 
-`PlanException` with `code` `plan_required` means the call needs a paid plan: the manufacturer endpoints and `expand=manufacturer`. With `code` `plan_expired` it means the account's plan has ended, or a production app's key has no plan: the free tier runs test apps only.
+`PlanException` with `code` `plan_required` means the call needs a paid plan: the manufacturer endpoints, the `Full` calls and `expand: 'manufacturer'`. With `code` `plan_expired` it means the account's plan has ended, or a production app's key has no plan: the free tier runs test apps only.
 
 ## Images
 
-`productImage` is the address of a medicine's picture, and `images` lists every picture. Every picture is one Oushodh keeps, at `/v1/images/<sha256>.<jpg|png|webp>`.
+`productImage` is the address of a medicine's picture. On a whole record, `images` lists every picture. Every picture is one Oushodh keeps, at `/v1/images/<sha256>.<jpg|png|webp>`.
 
 ```dart
 const file = '50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c.jpg';
